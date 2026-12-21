@@ -39,6 +39,44 @@ I used 200 photographs of cats and 200 images from each of [ProGAN](https://arxi
 
 To check how much of the grouping was present before the projection, I counted how many of the 15 nearest neighbors of each image came from the same source. For ProGAN this fraction went from 21.1% with differences between rings to 70.9% with the periodic features. For StyleGAN it went from 29.0% to 35.0%. I had a much better way of recognizing ProGAN images, although I had little reason to expect the same improvement on every generator.
 
+## Keeping the locations of the frequencies
+
+A peak at one frequency may help distinguish the classes even if a peak of the same size at another frequency tells me very little. I wanted to see what I would lose by averaging the outputs of a [Vision Transformer](https://arxiv.org/abs/2010.11929) over the different positions in a frequency map, so I trained a second version in which I kept the tokens in their original order.
+
+Following the work of [Frank et al.](https://proceedings.mlr.press/v119/frank20a.html) on frequency analysis of generated images, I also included measurements of the discrete cosine transform (DCT). I computed the same quantities for luminance and for two color differences, red minus green and blue minus green. Each image gave me 33 maps of 16 × 16 values.
+
+- For each of the nine combinations of color plane and local contrast, I kept the log magnitude and the real and imaginary components weighted by that magnitude. Together they give 27 Fourier maps.
+- For each color plane I divided the image into 256 blocks and computed the DCT of each block. I averaged the absolute coefficients at each frequency, taking the logarithm either before or after the average, with a unit offset in both cases. These two summaries give six more maps.
+
+I standardized each position using the training images and divided the maps into 4 × 4 patches. Both transformers have two encoder blocks with four attention heads and an embedding dimension of 48. I trained the model with mean pooling for 18 epochs and the one with ordered tokens for 12, retaining the checkpoint with the lowest validation loss in each run. I averaged the probabilities from seeds 17, 29 and 43 before applying the cutoff of 0.50.
+
+I reserved images of cars, sheep, sofas and trains for this comparison, leaving all four subjects out of training and validation. I also fitted logistic regression to the same 33 maps, since I wanted to know how much of the improvement I could obtain by changing the input alone.
+
+| Classifier | Correct out of 1,600 PNGs | Accuracy | False positives | False negatives |
+|---|---:|---:|---:|---:|
+| Periodic features | 1,276 | 79.75% | 130 | 194 |
+| ViT with mean pooling | 1,453 | 90.81% | 56 | 91 |
+| ViT with ordered tokens | 1,588 | 99.25% | 2 | 10 |
+| Logistic regression on the maps | 1,592 | 99.50% | 2 | 6 |
+
+I would have attributed too much of the improvement to the transformer had I stopped at the third row. With the same frequency maps, logistic regression made four fewer mistakes. Given how close the two results are and how much they depend on the source of the images, I would start with the linear classifier if I were to repeat the experiment on a different archive.
+
+## Changing the generator
+
+For cats I could keep the 200 photographs fixed while replacing the 200 synthetic images. The ordered transformer misclassified the same seven photographs in each comparison, so the difference in accuracy comes entirely from the generated images it missed.
+
+| Generator | Detected out of 200 | Accuracy including the photographs |
+|---|---:|---:|
+| ProGAN | 200 | 98.25% |
+| StyleGAN | 132 | 81.25% |
+| StyleGAN2 | 124 | 79.25% |
+
+Even the way an image was saved affected the comparison. In the figure below I subtracted the mean DCT map of the photographs from that of the ProGAN images in the four new subjects. The bottom row repeats the calculation after I saved the same images as JPEGs at quality 70.
+
+![Differences between mean DCT maps for the original PNGs and their JPEG copies](figures/frequency-dct.png)
+
+Some of the differences a classifier learns may come from the processing history of the photographs. A high score indicates a resemblance to the ProGAN images in this archive. I would not use it to establish where an individual image came from or extend these results to current image generators.
+
 ## Reproducing the experiment
 
 I ran the experiments on Windows with CPython 3.14.3 and PyTorch 2.10.0 on the CPU. Create a virtual environment in the repository root.
@@ -71,3 +109,28 @@ python fruit.py cache
 ```
 
 For the baseline fits, set `OPENBLAS_NUM_THREADS`, `MKL_NUM_THREADS` and `OMP_NUM_THREADS` to 1 to limit numerical variation. Library builds can affect the UMAP coordinates and the JPEG encoder can affect the predictions. The original [scores](results/predictions.csv) and [confirmation scores](results/confirmation.csv) accompany the [initial report](results/results.json) and [confirmation report](results/confirmation.json).
+
+### Training and scoring the models on the 33 maps
+
+After the baseline commands, fetch the remaining subjects and build the maps. The two calls to `vit.py` train the pooled and ordered models. I used an additional run with seed 17 to include JPEG copies at qualities 90 and 70 in both training and validation, leaving quality 50 out of both.
+
+```sh
+python fetch.py cache --fresh
+python spectral.py cache study confirmation fresh
+python recode.py cache study fresh
+python vit.py cache
+python vit.py cache --ordered
+python linear.py cache
+python augment.py cache
+python evaluate_vit.py cache
+python controls.py cache
+python plot_dct.py cache
+```
+
+The [evaluation scores](results/vit-scores.csv) include one row per image and separate columns for each seed. The [report](results/vit-results.json) contains the validation histories and the selected checkpoints' metrics. I ran the [comparisons of channel subsets](results/controls.json) after seeing these results, using the same four subjects.
+
+Once the three ordered checkpoints are in `cache/checkpoints/`, you can score a native 256 × 256 image. The script rejects other dimensions because resizing can change the frequencies being measured. It prints the three scores, their mean and the decision at 0.50.
+
+```sh
+python predict.py cache/checkpoints image.png
+```
