@@ -10,6 +10,8 @@ I chose these two images of apples because of the similarity in framing. The fir
 
 The images come from [Wang et al.](https://peterwang512.github.io/CNNDetection/). I describe how I selected the 6,200 images for the experiments and credit the two illustrations in [Images and attribution](DATA.md). The [CC BY-NC-SA 4.0 license](https://creativecommons.org/licenses/by-nc-sa/4.0/) applies to the figures and derived data.
 
+You can [check the original PNG results](#checking-the-recorded-results) with the Python standard library or [rerun the experiments](#reproducing-the-experiment) from the source images.
+
 ## What I measured
 
 I started with the radial profile of the Fourier spectrum, following the approach described by [Dzanic et al.](https://arxiv.org/abs/1911.06465). Taking an average over a ring is convenient because it reduces a two-dimensional spectrum to a sequence of numbers, although it also gives a narrow peak on one of the axes the same weight as any other point on the ring. I was concerned that I might be averaging away the very differences I was looking for.
@@ -76,6 +78,16 @@ Even the way an image was saved affected the comparison. In the figure below I s
 ![Differences between mean DCT maps for the original PNGs and their JPEG copies](figures/frequency-dct.png)
 
 Some of the differences a classifier learns may come from the processing history of the photographs. A high score indicates a resemblance to the ProGAN images in this archive. I would not use it to establish where an individual image came from or extend these results to current image generators.
+
+## Checking the recorded results
+
+To check the original PNG results without installing any packages or downloading the images, run the following command from the repository root.
+
+```sh
+python verify.py
+```
+
+Using the probabilities in [predictions.csv](results/predictions.csv), [confirmation.csv](results/confirmation.csv) and [vit-scores.csv](results/vit-scores.csv), the script checks the confusion counts, accuracy, recall, false positive rate and ROC AUC against the reports. It treats a score of 0.50 or higher as a generated image and prints a selection of the comparisons, including the four new subjects (`fresh`) and the comparisons between generators for cats and horses.
 
 ## Reproducing the experiment
 
