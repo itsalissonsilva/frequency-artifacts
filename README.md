@@ -10,7 +10,7 @@ I chose these two images of apples because of the similarity in framing. The fir
 
 The images come from [Wang et al.](https://peterwang512.github.io/CNNDetection/). I describe how I selected the 6,200 images for the experiments and credit the two illustrations in [Images and attribution](DATA.md). The [CC BY-NC-SA 4.0 license](https://creativecommons.org/licenses/by-nc-sa/4.0/) applies to the figures and derived data.
 
-You can [check the original PNG results](#checking-the-recorded-results) with the Python standard library or [rerun the experiments](#reproducing-the-experiment) from the source images.
+You can [check the PNG and JPEG results](#checking-the-recorded-results) with the Python standard library or [rerun the experiments](#reproducing-the-experiment) from the source images.
 
 ## What I measured
 
@@ -73,7 +73,22 @@ For cats I could keep the 200 photographs fixed while replacing the 200 syntheti
 | StyleGAN | 132 | 81.25% |
 | StyleGAN2 | 124 | 79.25% |
 
-Even the way an image was saved affected the comparison. In the figure below I subtracted the mean DCT map of the photographs from that of the ProGAN images in the four new subjects. The bottom row repeats the calculation after I saved the same images as JPEGs at quality 70.
+## How much did JPEG compression change the result?
+
+I saved a copy of each of the 1,600 images of cars, sheep, sofas and trains at three JPEG qualities. Since I could follow each image through all four encodings, I counted how often the ordered transformer changed its decision in either direction. The table uses the mean of the same three runs for every row.
+
+| Encoding | Accuracy | Photographs flagged | ProGAN images missed | Correct on PNG, wrong on JPEG | Wrong on PNG, correct on JPEG |
+|---|---:|---:|---:|---:|---:|
+| PNG | 99.25% | 2 | 10 | | |
+| JPEG 90 | 54.19% | 202 | 531 | 725 | 4 |
+| JPEG 70 | 48.88% | 110 | 708 | 807 | 1 |
+| JPEG 50 | 48.31% | 54 | 773 | 817 | 2 |
+
+Looking at the photographs alone, I might have concluded that the classifier was doing better as I reduced the JPEG quality from 90 to 50. By then, however, it was calling almost everything a photograph, including 773 of the 800 ProGAN images.
+
+I repeated the training with JPEG copies at qualities 90 and 70, keeping the seed at 17 for both fits. At quality 70 the accuracy went from 49.00% to 60.81%, although on the original PNGs it fell from 98.25% to 92.69%. At quality 50, which I had left out of training and validation, the model trained on both PNGs and JPEGs got 858 of the 1,600 classifications right.
+
+In the figure below I subtracted the mean DCT map of the photographs from that of the ProGAN images in the four new subjects. The bottom row repeats the calculation on the JPEG copies at quality 70.
 
 ![Differences between mean DCT maps for the original PNGs and their JPEG copies](figures/frequency-dct.png)
 
@@ -81,13 +96,21 @@ Some of the differences a classifier learns may come from the processing history
 
 ## Checking the recorded results
 
-To check the original PNG results without installing any packages or downloading the images, run the following command from the repository root.
+To check the PNG and JPEG results without installing any packages or downloading the images, run the following command from the repository root.
 
 ```sh
 python verify.py
 ```
 
 Using the probabilities in [predictions.csv](results/predictions.csv), [confirmation.csv](results/confirmation.csv) and [vit-scores.csv](results/vit-scores.csv), the script checks the confusion counts, accuracy, recall, false positive rate and ROC AUC against the reports. It treats a score of 0.50 or higher as a generated image and prints a selection of the comparisons, including the four new subjects (`fresh`) and the comparisons between generators for cats and horses.
+
+I also checked the mean probability of each image against the scores from the three training runs. For the ordered transformer, the script repeats this calculation for each JPEG quality and counts how many decisions changed in each direction.
+
+Once you have installed the packages listed below, you can run the tests without fetching any images. They compare the frequency maps with known inputs, reconstruct the training and evaluation groups from the archive names and check the recorded scores.
+
+```sh
+python -m unittest discover -s tests -v
+```
 
 ## Reproducing the experiment
 
