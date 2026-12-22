@@ -4,7 +4,7 @@ import argparse
 import csv
 import hashlib
 import io
-from collections import Counter
+from collections import Counter, defaultdict
 from pathlib import Path
 
 import numpy as np
@@ -50,6 +50,21 @@ def render(image, quality):
         return np.asarray(jpg.convert("RGB").convert("L"))
 
 
+def assign_splits(rows):
+    """Assign each original to a split by subject, class and a stable hash of its name."""
+    groups = defaultdict(list)
+    for row in rows:
+        _, category, _, label, _, _ = row
+        if category in ("cat", "horse"):
+            row[4] = "unseen"
+        else:
+            groups[category, label].append(row)
+    for group in groups.values():
+        group.sort(key=lambda row: hashlib.sha256(("fft-v1/" + row[0]).encode()).digest())
+        for rank, row in enumerate(group):
+            row[4] = "train" if rank < 120 else "validation" if rank < 160 else "test"
+
+
 def main(cache):
     rows, feats, spectra, dimensions = [], [], {}, Counter()
     for j, (member, raw) in enumerate(images(cache)):
@@ -76,20 +91,7 @@ def main(cache):
             print(j + 1, member, flush=True)
     arr = np.array(feats)
     print("Native dimensions", dimensions, "unique grayscale hashes", len({t[-1] for t in rows}))
-    # Deterministic split within category and class before using any variants.
-    for category, label in sorted({(r[1], r[3]) for r in rows}):
-        ids = [i for i, r in enumerate(rows) if (r[1], r[3]) == (category, label)]
-        ids.sort(key=lambda i: hashlib.sha256(("fft-v1/" + rows[i][0]).encode()).digest())
-        for rank, i in enumerate(ids):
-            rows[i][4] = (
-                "unseen"
-                if category in ("cat", "horse")
-                else "train"
-                if rank < 120
-                else "validation"
-                if rank < 160
-                else "test"
-            )
+    assign_splits(rows)
     print(Counter(r[4] for r in rows), flush=True)
     with (cache / "index.csv").open("w", newline="", encoding="utf8") as f:
         writer = csv.writer(f, lineterminator="\n")
